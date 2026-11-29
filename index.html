@@ -116,13 +116,13 @@ const banner0=()=>PUB&&left()>=0&&left()<=5?`<div class="c info am">⏳ Tu suscr
 let db={clientes:[],platos:[],ordenes:[],pagos:[],canjes:[],empleados:[],gastos:[],gmov:[],premios:[
   {id:"p1",nombre:"Vianda gratis",puntos:100,desc:"Del menú del día"},
   {id:"p2",nombre:"10% de descuento",puntos:50,desc:"En tu próxima compra"}
-],cfgPuntos:{puntoPorPeso:1},contactosImportados:false,cfg:{brand:{emoji:"🍽️",nombre:"El Buen Gusto"}}};
+],cfgPuntos:{puntoPorPeso:1},contactosImportados:false,cfg:{brand:{emoji:"🍽️",nombre:"El Buen Gusto"},lockEnabled:false}};
 const SK="rotism_v1";
 function save(){try{localStorage.setItem(SK,JSON.stringify(db))}catch(e){toast("⚠ No se pudo guardar")}}
 function load(){try{const d=JSON.parse(localStorage.getItem(SK));if(d)db=Object.assign(db,d)}catch(e){}
  if(!db.pagos)db.pagos=[];if(!db.canjes)db.canjes=[];if(!db.gastos)db.gastos=[];if(!db.gmov)db.gmov=[];
  if(!db.premios||!db.premios.length)db.premios=[{id:"p1",nombre:"Vianda gratis",puntos:100,desc:"Del menú del día"},{id:"p2",nombre:"10% de descuento",puntos:50,desc:"En tu próxima compra"}];
- if(!db.cfgPuntos)db.cfgPuntos={puntoPorPeso:1};
+ if(!db.cfgPuntos)db.cfgPuntos={puntoPorPeso:1};if(db.cfg.lockEnabled===undefined)db.cfg.lockEnabled=false;
  try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}}
 
 /* ── CONTACTS (imported from VCF) ──────────────────────── */
@@ -178,7 +178,7 @@ async function requestDeviceUnlock(){
   }
 }
 function render(){
-  if(!appUnlocked){
+  if(db.cfg.lockEnabled && !appUnlocked && sessionStorage.getItem("rotism_unlocked")!=="1"){
     $("#nav").innerHTML="";
     $("#app").innerHTML=`<div style="text-align:center;margin-top:10vh"><div style="font-size:56px">🔐</div><h1>Desbloquear aplicación</h1><p class="mu">Usá la misma forma de desbloqueo que tu celular (huella, rostro, PIN o patrón)</p><button class="b" onclick="requestDeviceUnlock()">Desbloquear</button><p class="mu" style="margin-top:12px;font-size:12px">Tus datos no se borrarán</p></div>`;
     hideFab();
@@ -1241,7 +1241,8 @@ function renderDat(){
   const lastBack=db.cfg?.lastBackup?fd(db.cfg.lastBackup):"Ninguna todavía";
   let html=`<h1>💾 Datos</h1>`;
   html+=`<h2>Licencia</h2><div class="c"><div class="row"><span class="mu">Código de cliente</span><b style="font-size:18px;letter-spacing:3px">${lic.id}</b></div>${licInfo}<p class="mu" style="margin-top:8px;margin-bottom:0">Los primeros ${TRIAL} días son de prueba gratis.</p></div>`;
-  html+=`<h2>Copia de seguridad</h2>`;
+  html+=`<h2>Bloqueo de la app</h2><div class="c row"><div><b>Bloqueo por huella/PIN del celular</b><div class="mu">Pide desbloqueo al abrir la app. Predeterminado: desactivado.</div></div><button class="b s w" onclick="db.cfg.lockEnabled=!db.cfg.lockEnabled;if(!db.cfg.lockEnabled)sessionStorage.setItem('rotism_unlocked','1');save();render()">${db.cfg.lockEnabled?"Desactivar":"Activar"}</button></div>`;
+html+=`<h2>Copia de seguridad</h2>`;
   html+=`<div class="c"><p class="mu" style="margin-top:0">Incluye clientes, platos, órdenes, pagos, puntos y premios.<br><b>Última copia: ${lastBack}</b></p><button class="b" onclick="backup()">⬇ Descargar copia completa</button></div>`;
   html+=`<div class="c"><p class="mu" style="margin-top:0">Para restaurar en otro celular, elegí tu archivo de copia (.json).</p><div class="info am" style="font-size:12px;margin-bottom:8px">⚠ Primero guardá el .json en la carpeta <b>Descargas</b> del celular, y elegilo desde ahí. No lo abras directo desde WhatsApp.</div><input type="file" accept=".json,application/json" onchange="restore(this)" style="padding:8px;background:var(--bg)"></div>`;
   html+=`<h2>Importar contactos</h2><div class="c">
