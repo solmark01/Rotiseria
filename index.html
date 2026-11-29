@@ -113,14 +113,14 @@ const licTxt=()=>left()<0?"vencida":left()===0?"vence hoy":"quedan "+left()+" d�
 const banner0=()=>PUB&&left()>=0&&left()<=5?`<div class="c info am">⏳ Tu suscripción vence ${left()===0?"hoy":"en "+left()+" día"+(left()===1?"":"s")}. Pedí tu clave para renovar.</div>`:"";
 
 /* ── DB ────────────────────────────────────────────────── */
-let db={clientes:[],platos:[],ordenes:[],pagos:[],canjes:[],empleados:[],premios:[
+let db={clientes:[],platos:[],ordenes:[],pagos:[],canjes:[],empleados:[],gastos:[],premios:[
   {id:"p1",nombre:"Vianda gratis",puntos:100,desc:"Del menú del día"},
   {id:"p2",nombre:"10% de descuento",puntos:50,desc:"En tu próxima compra"}
 ],cfgPuntos:{puntoPorPeso:1},contactosImportados:false,cfg:{brand:{emoji:"🍽️",nombre:"El Buen Gusto"}}};
 const SK="rotism_v1";
 function save(){try{localStorage.setItem(SK,JSON.stringify(db))}catch(e){toast("⚠ No se pudo guardar")}}
 function load(){try{const d=JSON.parse(localStorage.getItem(SK));if(d)db=Object.assign(db,d)}catch(e){}
- if(!db.pagos)db.pagos=[];if(!db.canjes)db.canjes=[];
+ if(!db.pagos)db.pagos=[];if(!db.canjes)db.canjes=[];if(!db.gastos)db.gastos=[];
  if(!db.premios||!db.premios.length)db.premios=[{id:"p1",nombre:"Vianda gratis",puntos:100,desc:"Del menú del día"},{id:"p2",nombre:"10% de descuento",puntos:50,desc:"En tu próxima compra"}];
  if(!db.cfgPuntos)db.cfgPuntos={puntoPorPeso:1};
  try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}}
@@ -134,7 +134,7 @@ let selYear=new Date().getFullYear(),selMonth=new Date().getMonth(),infPeriodo="
 let busqCli="",soloDeudores=false,busqPla="",platoRowCount=0;
 let compId=null,canjeCliId=null;
 let resumenFecha=today();
-const tabs=[["ord","🍽️","Ordenes"],["cli","👥","Clientes"],["pla","🥘","Platos"],["inf","📊","Informe"],["dat","⚙️","Config"]];
+const tabs=[["ord","🍽️","Ordenes"],["cli","👥","Clientes"],["pla","🥘","Platos"],["gas","💸","Gastos"],["inf","📊","Informe"],["dat","⚙️","Config"]];
 
 /* ── HELPERS ───────────────────────────────────────────── */
 const getWeek=()=>{const n=new Date(),d=n.getDay()||7,m=new Date(n);m.setDate(n.getDate()-d+1);const s=new Date(m);s.setDate(m.getDate()+6);return{from:m.toISOString().slice(0,10),to:s.toISOString().slice(0,10)}};
@@ -214,10 +214,18 @@ function render(){
     }
   },0);
   // No auto-import: clients start empty for each new customer
-  const pages={ord:renderOrd,cli:renderCli,pla:renderPla,inf:renderInf,pts:renderPts,emp:renderEmp,dat:renderDat};
+  const pages={ord:renderOrd,cli:renderCli,pla:renderPla,gas:renderGas,inf:renderInf,pts:renderPts,emp:renderEmp,dat:renderDat};
   if(["inf","dat","pts","emp"].includes(tab)){hideFab();}
   (pages[tab]||renderOrd)();
 }
+function renderGas(){
+  const total=db.gastos.reduce((a,g)=>a+g.amount,0);
+  $("#app").innerHTML=`<h1>Gastos</h1><button class="b" onclick="newGastoForm()">+ Nuevo gasto</button><div class="c"><div class="mu">Total de gastos</div><div class="big red">${money(total)}</div></div>`+
+  db.gastos.slice().reverse().map(g=>`<div class="c row"><div><b>${esc(g.concept)}</b><div class="mu">${fd(g.fecha)}${g.cat?" · "+esc(g.cat):""}</div></div><div><b class="red">${money(g.amount)}</b> <button class="b s w" onclick="delGasto('${g.id}')">✕</button></div></div>`).join("")+
+  (!db.gastos.length?'<p class="mu">Sin gastos registrados.</p>':"");
+}
+function newGastoForm(){const h=sh(`<div class="row"><b>Nuevo gasto</b><button class="bk" id="x">Cerrar</button></div><label>Concepto</label><input id="gc"><label>Monto</label><input id="ga" type="number"><label>Fecha</label><input id="gf" type="date" value="${today()}"><label>Categoría</label><select id="gcat"><option value="">Sin categoría</option><option value="insumos">Insumos</option><option value="servicios">Servicios</option><option value="sueldos">Sueldos</option><option value="otros">Otros</select><button class="b" id="ok">Guardar</button>`);h.querySelector("#x").onclick=()=>h.remove();h.querySelector("#ok").onclick=()=>{const c=h.querySelector("#gc").value.trim(),a=parseFloat(h.querySelector("#ga").value),d=h.querySelector("#gf").value||today(),cat=h.querySelector("#gcat").value;if(!c||!(a>0)){alert("Completá concepto y monto");return}db.gastos.push({id:uid(),concept:c,amount:a,fecha:d,cat});save();h.remove();render()};}
+function delGasto(id){if(confirm("¿Eliminar gasto?")){db.gastos=db.gastos.filter(g=>g.id!==id);save();render()}}
 
 /* ──────────────────────────────────────────────────────── *
  *  ORDENES
