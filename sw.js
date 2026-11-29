@@ -1,5 +1,5 @@
 // El Buen Gusto — Service Worker
-const CACHE = "bgusto-v1";
+const CACHE = "bgusto-v2";
 const ASSETS = [
   "./index.html",
   "./manifest.json",
