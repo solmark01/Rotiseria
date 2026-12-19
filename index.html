@@ -391,7 +391,7 @@ function pedidoMsg(pw, items, subtotal){
  const w=db.cfg.web||{}, brand=db.cfg.brand||{};
  const nombre=w.nombre||brand.nombre||"la rotisería";
  const nl="\n";
- let m="Hola "+(pw.cliente_nombre||"")+"! Recibimos tu pedido en "+nombre+". 🍽️"+nl+nl;
+ let m="Hola "+(pw.cliente_nombre||"")+"! Tu pedido en "+nombre+" está confirmado. ✅"+nl+nl;
  m+="*Pedido:*"+nl;
  items.forEach(i=>{m+="• "+i.platoNombre+(i.porPeso?" x "+i.cantidad+" kg":" x"+i.cantidad)+" · "+money(i.precio*i.cantidad)+nl});
  m+=nl+"*Total: "+money(subtotal)+"*"+nl;

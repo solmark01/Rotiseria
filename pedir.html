@@ -58,7 +58,7 @@ const $=s=>document.querySelector(s);
 const A=$("#app");
 const params=new URLSearchParams(location.search);
 const slug=(params.get("b")||params.get("rotiseria")||"").toLowerCase().trim();
-let shop=null,paso="menu",carrito={},datos={nombre:"",tel:"",dir:""},entrega="retiro",pago="efectivo",filtroMenu="todos",msg="",enviando=false;
+let shop=null,paso="menu",carrito={},datos={nombre:"",tel:"",dir:""},entrega="retiro",pago="efectivo",filtroMenu="todos",msg="",enviando=false,ultimoPedido=null;
 
 const money=n=>"$"+Math.round(n).toLocaleString("es-AR");
 const esc=s=>String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
@@ -125,7 +125,10 @@ function dbBrand(){
 function render(){
   if(!shop)return;
   if(paso==="ok"){
-    A.innerHTML=`<div class="c" style="text-align:center"><div class="ok">✅</div><h1 style="font-size:20px">Pedido enviado</h1><p>Gracias, ${esc(datos.nombre)}. Ya lo recibió la rotisería.</p><p class="mu">Te confirmamos por WhatsApp al ${esc(datos.tel)}.</p></div><button class="b s" onclick="otro()">Hacer otro pedido</button>`;
+    const u=ultimoPedido||{lineas:[],total:0};
+    A.innerHTML=`<div class="c" style="text-align:center"><div class="ok">⏳</div><h1 style="font-size:20px">Pedido pendiente de confirmación</h1><p>Gracias, ${esc(datos.nombre)}. La rotisería va a revisar tu pedido.</p><p class="mu">Te avisamos por WhatsApp al ${esc(datos.tel)} cuando esté confirmado.</p></div>
+    <div class="c"><div class="row" style="margin-bottom:6px"><b>Tu pedido</b><span class="chip ch-ac">${u.entrega==="delivery"?"Envío":"Retira"}</span></div>${u.lineas.map(l=>`<div class="itemrow"><span>${esc(l.nombre)} ${l.porPeso?"× "+l.cantidad+" kg":"× "+l.cantidad}</span><b>${money(l.precio*l.cantidad)}</b></div>`).join("")}<div class="itemrow" style="font-weight:700"><span>Total</span><b>${money(u.total)}</b></div><div class="mu" style="margin-top:6px">Pago: ${u.pago==="transferencia"?"Transferencia":"Efectivo"}${u.dir?" · "+esc(u.dir):""}${u.notas?" · "+esc(u.notas):""}</div></div>
+    <button class="b s" onclick="otro()">Hacer otro pedido</button>`;
     return;
   }
   if(paso==="pedido"){
@@ -183,6 +186,7 @@ async function pedir(){
   try{
     const r=await rpc("rotis_pedir",{p_slug:slug,p_nombre:nombre,p_telefono:tel,p_dir:dir,p_entrega:entrega,p_pago:pago,p_notas:notas,p_items:items()});
     if(!r.ok){msg=r.error||"No se pudo enviar el pedido.";enviando=false;render();return}
+    ultimoPedido={lineas:items().map(it=>{const p=plato(it.platoId);return {nombre:p.nombre,cantidad:it.cantidad,porPeso:!!p.porPeso,precio:precioDe(p)}}),total:total(),entrega,pago,dir,notas};
     datos={nombre,tel,dir};try{localStorage.setItem(K(),JSON.stringify(datos))}catch(e){}
     carrito={};paso="ok";enviando=false;render();scrollTo(0,0);
   }catch(e){
