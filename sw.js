@@ -1,7 +1,9 @@
 // El Buen Gusto — Service Worker
-const CACHE = "bgusto-v4";
+const CACHE = "bgusto-v5";
 const ASSETS = [
   "./index.html",
+  "./pedir.html",
+  "./nube.js",
   "./manifest.json",
   "./clave.js",
   "./icon-192.png",
@@ -26,6 +28,9 @@ self.addEventListener("activate", e => {
 
 self.addEventListener("fetch", e => {
   if (e.request.method !== "GET") return;
+  // Las llamadas a la nube de pedidos van siempre a la red (menú fresco).
+  const u = new URL(e.request.url);
+  if (u.hostname.endsWith(".supabase.co")) return;
   e.respondWith(
     caches.match(e.request).then(cached => {
       const net = fetch(e.request).then(res => {

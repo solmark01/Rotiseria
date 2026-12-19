@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="es"><head>
+<meta charset="utf-8">
+<title>Hacer pedido</title>
+<meta name="theme-color" content="#c0713a">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://*.supabase.co; frame-ancestors 'none'; base-uri 'self'; form-action 'self'">
+<style>
+:root{--bg:#fdf8f3;--card:#fff;--tx:#1e1a16;--mu:#8a7e72;--ac:#c0713a;--acl:#faeede;--bd:#e8ddd2;--rd:#c0453a;--gr:#2f7a4a;--grl:#e3f0e9;--am:#a06000;--aml:#fef3d0}
+@media(prefers-color-scheme:dark){:root{--bg:#1a1612;--card:#26211b;--tx:#eee;--mu:#a0917f;--ac:#e08a50;--acl:#3a2a18;--bd:#3a3028;--rd:#e5786d;--gr:#5ab87a;--grl:#1a3024;--am:#e8a030;--aml:#2a2010}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px system-ui,-apple-system,Segoe UI,sans-serif;max-width:480px;margin:auto;padding:12px 14px 130px}
+h1{font-size:21px;margin:6px 0 12px;font-weight:700}
+h2{font-size:13px;color:var(--mu);font-weight:700;margin:16px 0 7px;text-transform:uppercase;letter-spacing:.05em}
+.c{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:14px;margin-bottom:10px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.mu{color:var(--mu);font-size:13px}.grn{color:var(--gr)}.red{color:var(--rd)}
+button,input,select,textarea{font:inherit;color:var(--tx)}
+.b{background:var(--ac);color:#fff;border:0;border-radius:12px;padding:12px 16px;width:100%;font-weight:700;cursor:pointer;font-size:15px}
+.b:active{opacity:.85}.b.s{background:var(--acl);color:var(--ac)}.b.w{width:auto;padding:8px 12px;font-size:14px}
+.b:disabled{opacity:.4}
+input,select,textarea{width:100%;padding:11px 13px;border:1px solid var(--bd);border-radius:10px;background:var(--bg);margin:4px 0 10px;-webkit-appearance:none}
+input:focus,select:focus,textarea:focus{outline:none;border-color:var(--ac)}
+label{font-size:13px;color:var(--mu);display:block;margin-top:4px}
+.seg{display:flex;border:1px solid var(--bd);border-radius:10px;overflow:hidden;margin:4px 0 10px}
+.seg button{flex:1;padding:9px 6px;border:none;background:var(--bg);color:var(--mu);font-weight:700;cursor:pointer}
+.seg button.on{background:var(--ac);color:#fff}
+.hero{display:flex;gap:12px;align-items:center;margin:6px 0 14px}
+.avatar{width:48px;height:48px;border-radius:12px;background:var(--acl);color:var(--ac);display:flex;align-items:center;justify-content:center;font-size:24px;flex:none;object-fit:cover}
+.plato{display:flex;gap:10px;align-items:center;justify-content:space-between}
+.plato .n{font-weight:700;font-size:15px}
+.plato .p{color:var(--gr);font-weight:700;font-size:14px;white-space:nowrap}
+.cant{display:flex;align-items:center;gap:6px;flex-shrink:0}
+.cant button{width:34px;height:34px;border-radius:9px;border:1px solid var(--bd);background:var(--bg);color:var(--tx);font-size:18px;font-weight:700;cursor:pointer}
+.cant b{min-width:22px;text-align:center}
+.kg{display:flex;gap:6px;align-items:center;margin-top:8px}
+.kg input{width:90px;margin:0;text-align:center}
+.kg button{width:auto;margin:0}
+.footer{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--bd);padding:12px 14px calc(12px + env(safe-area-inset-bottom,0px));z-index:5}
+.footer>div{max-width:480px;margin:auto}
+.err{color:var(--rd);font-weight:600;margin-top:8px;min-height:1em}
+.ok{font-size:44px;text-align:center;margin:8px 0}
+.itemrow{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid var(--bd);font-size:14px}
+.itemrow:last-child{border-bottom:0}
+.itemrow button{background:none;border:0;color:var(--rd);font-weight:700;cursor:pointer}
+a{color:var(--ac)}
+</style></head><body>
+<div id="app"><p class="mu" style="text-align:center;margin-top:40vh">Cargando…</p></div>
+<script src="nube.js"></script>
+<script>
+const $=s=>document.querySelector(s);
+const A=$("#app");
+const params=new URLSearchParams(location.search);
+const slug=(params.get("b")||params.get("rotiseria")||"").toLowerCase().trim();
+let shop=null,paso="menu",carrito={},datos={nombre:"",tel:""},entrega="retiro",pago="efectivo",msg="",enviando=false;
+
+const money=n=>"$"+Math.round(n).toLocaleString("es-AR");
+const esc=s=>String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const K=()=>"pedido_datos_"+slug;
+
+function nubeLista(){return !!(window.NUBE&&NUBE.url&&NUBE.key&&!/TU-PROYECTO/.test(NUBE.url))}
+async function api(path,opts){
+  opts=opts||{};
+  const h={apikey:NUBE.key,Authorization:"Bearer "+NUBE.key};
+  if(opts.body)h["Content-Type"]="application/json";
+  const r=await fetch(NUBE.url+"/rest/v1/"+path,Object.assign({},opts,{headers:h}));
+  if(!r.ok)throw new Error("Error "+r.status);
+  return r.json();
+}
+const rpc=(fn,body)=>api("rpc/"+fn,{method:"POST",body:JSON.stringify(body||{})});
+const precioDe=p=>p.porPeso?(p.precioKg||p.precio||0):(p.precio||0);
+
+function plato(id){return (shop.platos||[]).find(p=>p.id===id)}
+function cantDe(id){return carrito[id]||0}
+function total(){return Object.keys(carrito).reduce((s,id)=>{const p=plato(id);return p?s+precioDe(p)*carrito[id]:s},0)}
+function items(){return Object.keys(carrito).filter(id=>carrito[id]>0&&plato(id)).map(id=>({platoId:id,cantidad:carrito[id]}))}
+
+function agregar(id,n=1){
+  const p=plato(id);if(!p)return;
+  const c=(carrito[id]||0)+n;
+  if(c<=0)delete carrito[id];else carrito[id]=p.porPeso?Math.round(c*100)/100:c;
+  render();
+}
+function setKg(id,v){
+  const p=plato(id);if(!p)return;
+  const c=Math.round((parseFloat(v)||0)*100)/100;
+  if(c>0)carrito[id]=c;else delete carrito[id];
+}
+function agregarKg(id){
+  const el=$("#kg_"+id);
+  const v=el?el.value:"";
+  setKg(id,v);
+  render();
+}
+
+async function init(){
+  if(!slug){A.innerHTML=`<div class="c"><b>Esta página no indica la rotisería.</b><div class="mu">Pedile el link correcto.</div></div>`;return}
+  if(!nubeLista()){A.innerHTML=`<div class="c"><b>La página no está configurada.</b><div class="mu">Falta completar nube.js.</div></div>`;return}
+  try{
+    const rows=await api("rotis_shops_publicos?slug=eq."+encodeURIComponent(slug)+"&select=name,address,phone,logo,platos");
+    if(!rows.length){A.innerHTML=`<div class="c"><b>No encontramos esta rotisería.</b><div class="mu">Puede que la página esté desactivada.</div></div>`;return}
+    shop=rows[0];
+    if(!Array.isArray(shop.platos))shop.platos=[];
+    document.title="Pedido · "+shop.name;
+    try{const d=JSON.parse(localStorage.getItem(K())||"null");if(d&&d.nombre&&d.tel)datos={nombre:d.nombre,tel:d.tel}}catch(e){}
+    render();
+  }catch(e){
+    A.innerHTML=`<div class="c"><b>Sin conexión.</b><div class="mu">No pudimos cargar la página. Revisá tu internet.</div><button class="b" style="margin-top:10px" onclick="init()">Reintentar</button></div>`;
+  }
+}
+
+function header(){
+  const logo=shop.logo?`<img class="avatar" src="${esc(shop.logo)}" alt="">`:`<div class="avatar">🍽️</div>`;
+  return `<div class="hero">${logo}<div><h1 style="margin:0">${esc(shop.name)}</h1><div class="mu">${esc(shop.address||"")}${shop.phone?" · <a href='tel:"+esc(shop.phone)+"'>"+esc(shop.phone)+"</a>":""}</div></div></div>`;
+}
+
+function render(){
+  if(!shop)return;
+  if(paso==="ok"){
+    A.innerHTML=`<div class="c" style="text-align:center"><div class="ok">✅</div><h1 style="font-size:20px">Pedido enviado</h1><p>Gracias, ${esc(datos.nombre)}. Ya lo recibió la rotisería.</p><p class="mu">Te confirmamos por WhatsApp al ${esc(datos.tel)}.</p></div><button class="b s" onclick="otro()">Hacer otro pedido</button>`;
+    return;
+  }
+  if(paso==="datos"){
+    A.innerHTML=header()+`<button class="bk" style="background:none;border:0;color:var(--ac);font-weight:700;cursor:pointer;padding:0 0 6px" onclick="paso='menu';render()">‹ Volver al menú</button>
+    <h2>Tu pedido</h2><div class="c">${resumen()}</div>
+    <h2>Tus datos</h2><div class="c">
+     <label>Nombre</label><input id="nombre" maxlength="60" value="${esc(datos.nombre)}" placeholder="Tu nombre" autocomplete="name">
+     <label>WhatsApp</label><input id="tel" type="tel" inputmode="tel" maxlength="25" value="${esc(datos.tel)}" placeholder="Ej: 11 5555 4444" autocomplete="tel">
+     <label>¿Cómo lo recibís?</label>
+     <div class="seg"><button class="${entrega==="retiro"?"on":""}" onclick="entrega='retiro';render()">Pasa a retirar</button><button class="${entrega==="delivery"?"on":""}" onclick="entrega='delivery';render()">Envío a domicilio</button></div>
+     ${entrega==="delivery"?"<label>Dirección de entrega</label><input id=\"dir\" maxlength=\"160\" value=\""+esc(datos.dir||"")+"\" placeholder=\"Calle, número, barrio\">":""}
+     <label>Forma de pago</label>
+     <div class="seg"><button class="${pago==="efectivo"?"on":""}" onclick="pago='efectivo';render()">Efectivo</button><button class="${pago==="transferencia"?"on":""}" onclick="pago='transferencia';render()">Transferencia</button></div>
+     <label>Notas (opcional)</label><textarea id="notas" rows="2" maxlength="200" placeholder="Ej: sin cebolla, timbre roto..."></textarea>
+     <button class="b" ${enviando?"disabled":""} onclick="pedir()">${enviando?"Enviando…":"Enviar pedido · "+money(total())}</button>
+     <p class="err">${esc(msg)}</p>
+    </div>`;
+    return;
+  }
+  // menú
+  const ps=shop.platos;
+  A.innerHTML=header()+
+    (ps.length?ps.map(p=>{
+      const en=carrito[p.id]||0;
+      const precio=p.porPeso?money(precioDe(p))+" / kg":money(precioDe(p));
+      return `<div class="c"><div class="plato"><div><div class="n">${esc(p.nombre)}</div>${p.desc?`<div class="mu">${esc(p.desc)}</div>`:""}</div><div class="p">${precio}</div></div>
+      ${p.porPeso?`<div class="kg"><input id="kg_${p.id}" type="number" min="0.1" step="0.1" value="${en?en.toFixed(1):"0.5"}" placeholder="kg"><button class="b w" onclick="agregarKg('${p.id}')">Agregar (kg)</button>${en?`<span class="mu">En el pedido: ${en} kg</span>`:""}</div>`
+      :`<div class="cant" style="margin-top:8px;justify-content:flex-end"><button onclick="agregar('${p.id}',-1)">−</button><b>${en}</b><button onclick="agregar('${p.id}',1)">+</button></div>`}</div>`;
+    }).join(""):'<div class="c" style="text-align:center" class="mu">La rotisería todavía no cargó platos.</div>')+
+    `<div class="footer"><div><button class="b" ${items().length?"":"disabled"} onclick="continuar()">${items().length?"Continuar · "+money(total()):"Elegí tus platos"}</button></div></div>`;
+}
+
+function resumen(){
+  const ls=items();
+  if(!ls.length)return '<span class="mu">Sin platos</span>';
+  return ls.map(it=>{const p=plato(it.platoId);return `<div class="itemrow"><span>${esc(p.nombre)} ${p.porPeso?"× "+it.cantidad+" kg":"× "+it.cantidad}</span><b>${money(precioDe(p)*it.cantidad)}</b></div>`}).join("")+`<div class="itemrow" style="font-weight:700"><span>Total</span><b>${money(total())}</b></div>`;
+}
+
+function continuar(){
+  if(!items().length){msg="Elegí al menos un plato.";render();return}
+  msg="";paso="datos";render();
+  scrollTo(0,0);
+}
+
+async function pedir(){
+  if(enviando)return;
+  const nombre=($("#nombre").value||"").trim();
+  const tel=($("#tel").value||"").replace(/\D/g,"");
+  const dir=entrega==="delivery"?(($("#dir").value||"").trim()):"";
+  const notas=($("#notas").value||"").trim();
+  if(nombre.length<2){msg="Escribí tu nombre.";render();return}
+  if(tel.length<6){msg="Escribí tu WhatsApp.";render();return}
+  if(entrega==="delivery"&&dir.length<4){msg="Escribí la dirección de entrega.";render();return}
+  enviando=true;msg="";render();
+  try{
+    const r=await rpc("rotis_pedir",{p_slug:slug,p_nombre:nombre,p_telefono:tel,p_dir:dir,p_entrega:entrega,p_pago:pago,p_notas:notas,p_items:items()});
+    if(!r.ok){msg=r.error||"No se pudo enviar el pedido.";enviando=false;render();return}
+    datos={nombre,tel,dir};try{localStorage.setItem(K(),JSON.stringify(datos))}catch(e){}
+    carrito={};paso="ok";enviando=false;render();scrollTo(0,0);
+  }catch(e){
+    msg="Sin conexión. Revisá internet y probá de nuevo.";enviando=false;render();
+  }
+}
+
+function otro(){
+  paso="menu";carrito={};msg="";render();scrollTo(0,0);
+}
+
+init();
+</script>
+</body></html>

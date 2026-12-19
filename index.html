@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-title" content="Roti SM">
 <meta name="theme-color" content="#c0713a">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.supabase.co; frame-ancestors 'none'; base-uri 'self'; form-action 'self'">
 <link rel="manifest" href="manifest.json">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -71,6 +71,7 @@ canvas{border-radius:12px;max-width:100%;display:none}
 <div class="toast-el" id="toast"></div>
 <canvas id="exportCanvas"></canvas>
 <script>window.PUB_KEY={"kty":"EC","crv":"P-256","x":"wnmvGy132RxOo1driEPnlsIQm_Fyw9asiD-s_jVX9aU","y":"0Ma0tEatUrrGlB-qzLTdnCZaPpvOwdqtNvV7q5tuYw8"};</script>
+<script src="nube.js"></script>
 <script>
 const $=s=>document.querySelector(s);
 const iso=d=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
@@ -113,14 +114,14 @@ const licTxt=()=>left()<0?"vencida":left()===0?"vence hoy":"quedan "+left()+" d�
 const banner0=()=>PUB&&left()>=0&&left()<=5?`<div class="c info am">⏳ Tu suscripción vence ${left()===0?"hoy":"en "+left()+" día"+(left()===1?"":"s")}. Pedí tu clave para renovar.</div>`:"";
 
 /* ── DB ────────────────────────────────────────────────── */
-let db={clientes:[],platos:[],ordenes:[],pagos:[],canjes:[],empleados:[],gastos:[],gmov:[],premios:[
+let db={clientes:[],platos:[],ordenes:[],pagos:[],canjes:[],empleados:[],gastos:[],gmov:[],pedidosWeb:[],premios:[
   {id:"p1",nombre:"Vianda gratis",puntos:100,desc:"Del menú del día"},
   {id:"p2",nombre:"10% de descuento",puntos:50,desc:"En tu próxima compra"}
 ],cfgPuntos:{puntoPorPeso:1},contactosImportados:false,cfg:{brand:{emoji:"🍽️",nombre:"El Buen Gusto"},lockEnabled:false,pointsEnabled:false}};
 const SK="rotism_v1";
 function save(){try{localStorage.setItem(SK,JSON.stringify(db))}catch(e){toast("⚠ No se pudo guardar")}}
 function load(){try{const d=JSON.parse(localStorage.getItem(SK));if(d)db=Object.assign(db,d)}catch(e){}
- if(!db.pagos)db.pagos=[];if(!db.canjes)db.canjes=[];if(!db.gastos)db.gastos=[];if(!db.gmov)db.gmov=[];
+ if(!db.pagos)db.pagos=[];if(!db.canjes)db.canjes=[];if(!db.gastos)db.gastos=[];if(!db.gmov)db.gmov=[];if(!db.pedidosWeb)db.pedidosWeb=[];
  if(!db.premios||!db.premios.length)db.premios=[{id:"p1",nombre:"Vianda gratis",puntos:100,desc:"Del menú del día"},{id:"p2",nombre:"10% de descuento",puntos:50,desc:"En tu próxima compra"}];
  if(!db.cfgPuntos)db.cfgPuntos={puntoPorPeso:1};if(db.cfg.lockEnabled===undefined)db.cfg.lockEnabled=false;if(db.cfg.pointsEnabled===undefined)db.cfg.pointsEnabled=false;
  try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}}
@@ -191,7 +192,7 @@ function render(){
     hideFab();
     return;
   }
-  $("#nav").innerHTML=tabs.map(t=>`<button class="${tab===t[0]?"on":""}" onclick="tab='${t[0]}';render()"><b>${t[1]}</b>${t[2]}</button>`).join("");
+  $("#nav").innerHTML=tabs.map(t=>`<button class="${tab===t[0]?"on":""}" onclick="tab='${t[0]}';render()"><b>${t[1]}</b>${t[2]}${t[0]==="ord"&&pendWebPed()?` <span style="color:var(--rd)">●</span>`:""}</button>`).join("");
   // Agregar doble click en pestañas para crear nuevo
   setTimeout(()=>{
     document.querySelectorAll("#nav button").forEach((btn,i)=>{
@@ -232,6 +233,189 @@ function delG(id){if(confirm("¿Eliminar el concepto y todos sus movimientos?"))
 /* ──────────────────────────────────────────────────────── *
  *  ORDENES
  * ──────────────────────────────────────────────────────── */
+/* ── PEDIDOS WEB ───────────────────────────────────────── */
+const nubeOk=()=>!!(window.NUBE&&NUBE.url&&NUBE.key&&!/TU-PROYECTO/.test(NUBE.url));
+const webOn=()=>nubeOk()&&!!(db.cfg.web&&db.cfg.web.slug&&db.cfg.web.secret);
+const nuevoSecreto=()=>[...crypto.getRandomValues(new Uint8Array(24))].map(x=>x.toString(16).padStart(2,"0")).join("");
+const telDig=t=>String(t||"").replace(/\D/g,"");
+const mismoTel=(a,b)=>{a=telDig(a);b=telDig(b);if(!a||!b)return false;if(a===b)return true;const n=Math.min(a.length,b.length,10);return n>=8&&a.slice(-n)===b.slice(-n)};
+const pendWebPed=()=>((db.pedidosWeb||[]).filter(p=>p.estado==="pendiente")).length;
+async function nubeRpc(fn,body){
+ if(!nubeOk())throw new Error("Pedidos web no configurados");
+ const r=await fetch(NUBE.url+"/rest/v1/rpc/"+fn,{method:"POST",headers:{"Content-Type":"application/json",apikey:NUBE.key,Authorization:"Bearer "+NUBE.key},body:JSON.stringify(body||{})});
+ if(!r.ok)throw new Error("Error de conexión ("+r.status+")");
+ return r.json();
+}
+function webUrl(){try{const u=new URL("pedir.html",location.href);u.searchParams.set("b",db.cfg.web.slug);return u.href}catch(e){return "pedir.html?b="+db.cfg.web.slug}}
+function copiarLink(){const t=webUrl();(navigator.clipboard&&navigator.clipboard.writeText?navigator.clipboard.writeText(t):Promise.reject()).then(()=>alert("Link copiado:\n"+t)).catch(()=>prompt("Copiá el link:",t))}
+function compartirLink(){const w=db.cfg.web;window.open("https://wa.me/?text="+encodeURIComponent("Pedí online en "+(w.nombre||"la rotisería")+": "+webUrl()),"_blank")}
+function avisarPedidos(n){
+ try{
+  if(!window.Notification||Notification.permission!=="granted")return;
+  const o={body:n+" pedido"+(n>1?"s":"")+" nuevo"+(n>1?"s":"")+" de la web",icon:"icon-192.png",tag:"pedidos-web"};
+  if(navigator.serviceWorker&&navigator.serviceWorker.controller)navigator.serviceWorker.ready.then(r=>r.showNotification("Nuevo pedido web",o)).catch(()=>{});
+  else new Notification("Nuevo pedido web",o);
+ }catch(e){}
+}
+function pedirAvisos(){
+ if(!window.Notification){alert("Este navegador no permite avisos.");return}
+ Notification.requestPermission().then(p=>{render();if(p==="granted")toast("Avisos activados")})
+}
+function elegirLogo(){
+ const inp=document.createElement("input");inp.type="file";inp.accept="image/png,image/jpeg,image/webp";
+ inp.onchange=()=>{
+  const f=inp.files&&inp.files[0];if(!f)return;
+  const img=new Image(),u=URL.createObjectURL(f);
+  img.onload=()=>{
+   const max=256;let w=img.width,h=img.height;
+   const k=Math.min(1,max/Math.max(w,h));w=Math.round(w*k);h=Math.round(h*k);
+   const cv=document.createElement("canvas");cv.width=w;cv.height=h;
+   cv.getContext("2d").drawImage(img,0,0,w,h);
+   URL.revokeObjectURL(u);
+   const d=cv.toDataURL("image/png");
+   if(d.length>180000){alert("La imagen es muy pesada. Probá con otra más simple.");return}
+   db.cfg.web=db.cfg.web||{};db.cfg.web.logo=d;save();render();
+   if(confirm("Logo guardado. ¿Lo publicamos ahora en la página?"))actualizarPagina();
+  };
+  img.onerror=()=>alert("No se pudo leer la imagen.");
+  img.src=u;
+ };
+ inp.click();
+}
+function webCard(){
+ if(!nubeOk())return `<div class="c mu">Pedidos web: falta completar nube.js en esta instalación.</div>`;
+ const w=db.cfg.web;
+ if(!w||!w.slug)return `<div class="c"><p class="mu" style="margin-top:0">Tus clientes piden online desde una página web y el pedido llega acá para aceptarlo o rechazarlo.</p><button class="b" onclick="paginaForm()">Crear mi página de pedidos</button><button class="b s" style="margin-top:8px" onclick="conectarForm()">Conectar una página existente</button></div>`;
+ return `<div class="c"><div class="row"><div><b>${esc(w.nombre||"Mi rotisería")}</b><div class="mu">${w.activo?"Publicada":"Sin publicar"}</div></div><span class="${w.activo?"grn":"mu"}" style="font-size:20px">●</span></div>
+ <div class="c" style="background:var(--acl);border-color:var(--acl);margin:10px 0;word-break:break-all"><b style="font-size:13px">${esc(webUrl())}</b></div>
+ <button class="b" onclick="copiarLink()">Copiar link</button>
+ <button class="b s" style="margin-top:8px" onclick="compartirLink()">Compartir por WhatsApp</button>
+ <div class="row" style="margin-top:8px"><button class="b s" onclick="paginaForm()">Editar</button><button class="b s" onclick="actualizarPagina()">Actualizar</button></div>
+ <button class="b s" style="margin-top:8px" onclick="traerPedidos()">🌐 Traer pedidos web</button>
+ <div class="row" style="margin-top:8px"><div class="row" style="gap:10px">${w.logo?`<img src="${w.logo}" alt="" style="width:40px;height:40px;border-radius:10px;object-fit:cover">`:""}<span class="mu">Logo de la página</span></div><button class="b s w" onclick="elegirLogo()">${w.logo?"Cambiar":"Poner"}</button></div>
+ ${window.Notification?(Notification.permission==="granted"?`<div class="mu grn" style="margin-top:8px">🔔 Avisos activados</div>`:`<button class="b s" style="margin-top:8px" onclick="pedirAvisos()">🔔 Activar avisos de pedidos</button>`):""}
+ <p class="mu" style="margin:8px 0 0">Última actualización: ${w.publicado?fd(w.publicado):"-"}</p></div>`;
+}
+function paginaForm(){
+ const w=db.cfg.web||{};
+ const h=sh(`<div class="hdl"></div><div class="row"><b>${w.slug?"Editar página de pedidos":"Crear página de pedidos"}</b><button class="bk" id="wx">Cerrar</button></div>
+ <label>Dirección de la página (minúsculas, números y guiones)</label><input id="wSlug" value="${esc(w.slug||"")}" placeholder="ej: rotiseria-buen-gusto">
+ <label>Nombre del local</label><input id="wNom" value="${esc(w.nombre||(db.cfg.brand&&db.cfg.brand.nombre)||"")}">
+ <label>Dirección del local</label><input id="wDir" value="${esc(w.direccion||"")}">
+ <label>Teléfono / WhatsApp</label><input id="wTel" type="tel" value="${esc(w.tel||"")}">
+ <button class="b" id="wok">Guardar</button>`);
+ h.querySelector("#wx").onclick=()=>h.remove();
+ h.querySelector("#wok").onclick=()=>{
+  const slug=(h.querySelector("#wSlug").value||"").toLowerCase().trim().replace(/[^a-z0-9-]/g,"-").replace(/-+/g,"-").replace(/^-+|-+$/g,"");
+  const nom=h.querySelector("#wNom").value.trim();
+  if(!/^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/.test(slug)){alert("Usá una dirección de 3 a 40 letras, números o guiones. Ej: rotiseria-buen-gusto");return}
+  if(!nom){alert("Poné el nombre del local");return}
+  const old=w.slug||"";
+  db.cfg.web=Object.assign({},w,{slug,nombre:nom,direccion:h.querySelector("#wDir").value.trim(),tel:h.querySelector("#wTel").value.trim(),_slugAnterior:old&&old!==slug?old:""});
+  if(!db.cfg.web.secret)db.cfg.web.secret=nuevoSecreto();
+  h.remove();save();render();
+  actualizarPagina();
+ };
+}
+function conectarForm(){
+ const h=sh(`<div class="hdl"></div><div class="row"><b>Conectar página existente</b><button class="bk" id="cx">Cerrar</button></div>
+ <label>Dirección de la página (ej: rotiseria-buen-gusto)</label><input id="cSlug">
+ <label>Clave de la página (está en tu copia de seguridad)</label><input id="cSec">
+ <button class="b" id="cok">Conectar</button>`);
+ h.querySelector("#cx").onclick=()=>h.remove();
+ h.querySelector("#cok").onclick=()=>{
+  const s=(h.querySelector("#cSlug").value||"").toLowerCase().trim(),sec=(h.querySelector("#cSec").value||"").trim();
+  if(!s||!sec){alert("Completá los dos datos");return}
+  nubeRpc("rotis_shop_config",{p_slug:s,p_secret:sec}).then(r=>{
+   if(!r.ok){alert("No encontramos esa página con esa clave.");return}
+   db.cfg.web={slug:r.slug,secret:sec,nombre:r.name||"",direccion:r.address||"",tel:r.phone||"",logo:r.logo||"",activo:true,publicado:today()};
+   h.remove();save();render();toast("Página conectada");
+  }).catch(e=>alert("No se pudo conectar: "+(e.message||e)));
+ };
+}
+async function actualizarPagina(){
+ const w=db.cfg.web;
+ if(!w||!w.slug||!w.secret){alert("Primero creá la página.");return}
+ if(!navigator.onLine){alert("Sin conexión a internet. Los cambios quedan guardados y los subís cuando tengas señal.");return}
+ try{
+  const cfg={name:w.nombre,address:w.direccion||"",phone:w.tel||"",logo:w.logo||"",platos:db.platos.map(p=>({id:p.id,nombre:p.nombre,precio:p.precio||0,precioKg:p.precioKg||0,porPeso:!!p.porPeso,desc:p.desc||""}))};
+  const r=await nubeRpc("rotis_shop_guardar",{p_slug:w.slug,p_secret:w.secret,p_config:cfg,p_slug_anterior:w._slugAnterior||null});
+  if(!r.ok)throw new Error(r.error||"No se pudo publicar la página");
+  w.activo=true;w._slugAnterior="";w.publicado=today();save();render();
+  alert("Página lista.\n\n"+webUrl());
+ }catch(e){save();render();alert("No se pudo actualizar: "+(e.message||e)+"\n\nRevisá la conexión a internet.")}
+}
+async function traerPedidos(silent){
+ if(!webOn()){if(!silent)alert("Primero creá tu página de pedidos.");return}
+ if(!navigator.onLine){if(!silent)alert("Sin conexión a internet.");return}
+ const w=db.cfg.web;
+ try{
+  const r=await nubeRpc("rotis_pedidos_pendientes",{p_slug:w.slug,p_secret:w.secret});
+  if(!r.ok)throw new Error(r.error||"No se pudo consultar");
+  const list=r.pedidos||[];
+  if(!list.length){if(!silent)alert("No hay pedidos nuevos.");return}
+  let nuevos=0;const ids=[];
+  list.forEach(p=>{
+   ids.push(p.id);
+   if(db.pedidosWeb.some(x=>x.id===p.id))return;
+   db.pedidosWeb.push({id:p.id,cliente_nombre:p.cliente_nombre,cliente_tel:p.cliente_tel,cliente_dir:p.cliente_dir,entrega:p.entrega,forma_pago:p.forma_pago,notas:p.notas,items:p.items||[],total:p.total||0,creado:p.creado,estado:"pendiente"});
+   nuevos++;
+  });
+  save();
+  await nubeRpc("rotis_marcar_pedidos",{p_slug:w.slug,p_secret:w.secret,p_ids:ids});
+  if(nuevos&&silent)avisarPedidos(nuevos);
+  if(nuevos)render();
+  if(!silent)alert(nuevos?nuevos+" pedido"+(nuevos>1?"s":"")+" nuevo"+(nuevos>1?"s":"")+" de la web.":"Los pedidos ya estaban cargados.");
+ }catch(e){if(!silent)alert("No se pudo conectar: "+(e.message||e))}
+}
+function waCliente(tel,texto){
+ let t=telDig(tel);
+ if(t.length===10)t="549"+t;
+ if(!t){alert("El cliente no dejó teléfono.");return}
+ window.open("https://wa.me/"+t+"?text="+encodeURIComponent(texto),"_blank");
+}
+async function aceptarPedidoWeb(id){
+ const pw=db.pedidosWeb.find(x=>x.id===id);
+ if(!pw||pw.estado!=="pendiente")return;
+ if(!confirm("¿Aceptar el pedido de "+(pw.cliente_nombre||"cliente")+" por "+money(pw.total)+"?"))return;
+ try{
+  const r=await nubeRpc("rotis_confirmar_pedido",{p_slug:db.cfg.web.slug,p_secret:db.cfg.web.secret,p_id:pw.id});
+  if(!r.ok)throw new Error(r.error||"No se pudo confirmar");
+ }catch(e){alert("No se pudo confirmar: "+(e.message||e));return}
+ let c=db.clientes.find(x=>mismoTel(x.tel,pw.cliente_tel));
+ if(!c){c={id:uid(),nombre:pw.cliente_nombre||"Cliente web",tel:pw.cliente_tel||"",dir:pw.cliente_dir||"",puntos:0};db.clientes.push(c)}
+ const items=(pw.items||[]).map(it=>{
+  const p=db.platos.find(x=>x.id===it.platoId)||db.platos.find(x=>x.nombre===it.nombre);
+  const precio=p?(p.porPeso?(p.precioKg||p.precio):p.precio):(it.precio||0);
+  const costo=p?(p.porPeso?(p.costoKg||p.costo||0):(p.costo||0)):0;
+  return {platoId:p?p.id:it.platoId,platoNombre:p?p.nombre:it.nombre,precio,costo,cantidad:it.cantidad,porPeso:!!it.porPeso,pesoKg:it.porPeso?it.cantidad:undefined};
+ });
+ const subtotal=items.reduce((s,i)=>s+i.precio*i.cantidad,0);
+ const totalCosto=items.reduce((s,i)=>s+i.costo*i.cantidad,0);
+ const totalCant=items.reduce((s,i)=>s+i.cantidad,0);
+ const notas=[pw.notas,"Pago: "+(pw.forma_pago||"efectivo")].filter(Boolean).join(" · ");
+ if(db.cfg.pointsEnabled){const ppp=db.cfgPuntos.puntoPorPeso||1;c.puntos=(c.puntos||0)+Math.floor(subtotal*ppp)}
+ db.ordenes.push({id:uid(),nro:"WEB-"+Date.now().toString().slice(-6),fecha:today(),clienteId:c.id,clienteNombre:c.nombre,clienteTel:c.tel||"",clienteDir:pw.cliente_dir||c.dir||"",items,platoNombre:items.map(i=>i.platoNombre+(items.length>1?" x"+i.cantidad:"")).join(", "),precio:totalCant?subtotal/totalCant:0,costo:totalCant?totalCosto/totalCant:0,cantidad:totalCant,subtotal,descPct:0,descMonto:0,totalPrecio:subtotal,totalCosto,ts:Date.now(),notas,entrega:pw.entrega==="delivery"?"mensajero":"retiro",estado:"pendiente",webId:pw.id});
+ pw.estado="aceptado";save();render();
+ waCliente(pw.cliente_tel,"Hola "+(pw.cliente_nombre||"")+"! Recibimos tu pedido en "+((db.cfg.brand&&db.cfg.brand.nombre)||"la rotisería")+". Total: "+money(subtotal)+". "+(pw.entrega==="delivery"?"Te lo llevamos a domicilio.":"Lo retirás en el local.")+" Te avisamos cuando esté listo. ¡Gracias!");
+}
+async function rechazarPedidoWeb(id){
+ const pw=db.pedidosWeb.find(x=>x.id===id);
+ if(!pw||pw.estado!=="pendiente")return;
+ if(!confirm("¿Rechazar este pedido?"))return;
+ try{
+  const r=await nubeRpc("rotis_cancelar_pedido",{p_slug:db.cfg.web.slug,p_secret:db.cfg.web.secret,p_id:pw.id});
+  if(!r.ok)throw new Error(r.error||"No se pudo rechazar");
+ }catch(e){alert("No se pudo rechazar: "+(e.message||e));return}
+ pw.estado="rechazado";save();render();
+ if(confirm("¿Avisarle al cliente por WhatsApp?"))waCliente(pw.cliente_tel,"Hola "+(pw.cliente_nombre||"")+"! No pudimos tomar tu pedido. Escribinos y lo vemos. Gracias!");
+}
+function pedidosWebBanner(){
+ const ls=(db.pedidosWeb||[]).filter(p=>p.estado==="pendiente");
+ if(!ls.length)return "";
+ return `<div class="c" style="border-color:var(--ac);background:var(--acl)"><b>🌐 ${ls.length} pedido${ls.length>1?"s":""} web por confirmar</b>`+ls.map(p=>`<div style="margin-top:10px;border-top:1px solid var(--bd);padding-top:10px"><div class="row"><b>${esc(p.cliente_nombre)}</b><b class="grn">${money(p.total)}</b></div><div class="mu">${esc(p.cliente_tel)} · ${p.entrega==="delivery"?"Envío":"Retira"}${p.cliente_dir?" · "+esc(p.cliente_dir):""} · ${p.forma_pago==="transferencia"?"Transferencia":"Efectivo"}</div><div class="mu">${(p.items||[]).map(i=>esc(i.nombre)+" x"+i.cantidad).join(" · ")}</div>${p.notas?`<div class="mu">💬 ${esc(p.notas)}</div>`:""}<div class="row" style="margin-top:8px"><button class="b w g" onclick="aceptarPedidoWeb('${p.id}')">✅ Aceptar</button><button class="b w s" onclick="rechazarPedidoWeb('${p.id}')">Rechazar</button></div></div>`).join("")+`</div>`;
+}
+
 function renderOrd(){
   const hoy=db.ordenes.filter(o=>o.fecha===today()).sort((a,b)=>b.ts-a.ts);
   const np=hoy.filter(o=>o.estado==="pendiente").length;
@@ -241,6 +425,7 @@ function renderOrd(){
   const logoEl=brand.logo?`<img src="${brand.logo}" style="width:30px;height:30px;border-radius:7px;object-fit:cover;margin-right:7px;vertical-align:middle">`:'🍽️ ';
   let html=`<div class="row" style="margin-bottom:4px"><h1 style="margin:0;display:flex;align-items:center">${logoEl}${esc(brand.nombre)}</h1><span class="mu">${new Date().toLocaleDateString("es-AR",{weekday:"short",day:"numeric",month:"short"})}</span></div>`;
   html+=banner0();
+  html+=pedidosWebBanner();
   html+=`<button class="b s" style="margin-bottom:10px" onclick="abrirPDFDia()">📋 Orden del día para el chef</button>`;
   html+=`<div style="display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;margin-bottom:10px;scrollbar-width:none">`;
   [["todos","Todos ("+hoy.length+")"],["pendiente","⏳ Pendientes ("+np+")"],["listo","✅ Listos ("+nl+")"],["cancelado","❌ Cancelados ("+nc+")"]].forEach(([f,l])=>{
@@ -1267,13 +1452,17 @@ html+=`<h2>Copia de seguridad</h2>`;
   // sub-tabs for pts and emp inside config
   const cfgSub=db._cfgSub||"lic";
   html+=`<div style="display:flex;gap:6px;margin-bottom:14px;overflow-x:auto;scrollbar-width:none">`;
-  [["lic","🔐 Licencia"],["bak","💾 Backup"],["pla","⭐ Puntos"],["equ","👨‍🍳 Equipo"],["bra","🎨 Apariencia"],["imp","📋 Contactos"]].forEach(([k,l])=>{
+  [["lic","🔐 Licencia"],["bak","💾 Backup"],["pla","⭐ Puntos"],["equ","👨‍🍳 Equipo"],["bra","🎨 Apariencia"],["web","🌐 Pedidos web"],["imp","📋 Contactos"]].forEach(([k,l])=>{
     html+=`<button onclick="db._cfgSub='${k}';renderDat()" style="white-space:nowrap;padding:7px 13px;border-radius:20px;font-size:12px;font-weight:700;border:1px solid var(--bd);background:${cfgSub===k?"var(--ac)":"var(--card)"};color:${cfgSub===k?"#fff":"var(--mu)"};cursor:pointer;flex-shrink:0">${l}</button>`;
   });
   html+=`</div>`;
 
   if(cfgSub==="pla"){
     html+=renderPtsInline();
+    $("#app").innerHTML=html;return;
+  }
+  if(cfgSub==="web"){
+    html+=webCard();
     $("#app").innerHTML=html;return;
   }
   if(cfgSub==="equ"){
@@ -1438,6 +1627,10 @@ if(!db.platos.length && !db.clientes.length && !db.ordenes.length){
 if(db.cfg?.brand?.nombre)document.title=db.cfg.brand.nombre;
 render();
 if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
+window.addEventListener("online",()=>{if(webOn())traerPedidos(true)});
+setTimeout(()=>{if(webOn())traerPedidos(true)},2500);
+setInterval(()=>{if(webOn()&&navigator.onLine&&document.visibilityState==="visible")traerPedidos(true)},60000);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden&&webOn()&&navigator.onLine)traerPedidos(true)});
 </script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" integrity="sha384-JcnsjUPPylna1s1fvi1u12X5qjY5OL56iySh75FdtrwhO/SWXgMjoVqcKyIIWOLk" crossorigin="anonymous"></script>
 </body></html>
