@@ -387,6 +387,20 @@ function waCliente(tel,texto){
  if(!t){alert("El cliente no dejó teléfono.");return}
  window.open("https://wa.me/"+t+"?text="+encodeURIComponent(texto),"_blank");
 }
+function pedidoMsg(pw, items, subtotal){
+ const w=db.cfg.web||{}, brand=db.cfg.brand||{};
+ const nombre=w.nombre||brand.nombre||"la rotisería";
+ const nl="\n";
+ let m="Hola "+(pw.cliente_nombre||"")+"! Recibimos tu pedido en "+nombre+". 🍽️"+nl+nl;
+ m+="*Pedido:*"+nl;
+ items.forEach(i=>{m+="• "+i.platoNombre+(i.porPeso?" x "+i.cantidad+" kg":" x"+i.cantidad)+" · "+money(i.precio*i.cantidad)+nl});
+ m+=nl+"*Total: "+money(subtotal)+"*"+nl;
+ m+="*Entrega:* "+(pw.entrega==="delivery"?"Envío a domicilio"+(pw.cliente_dir?" · "+pw.cliente_dir:""):"Retira en el local")+nl;
+ m+="*Pago:* "+(pw.forma_pago==="transferencia"?"Transferencia":"Efectivo")+nl;
+ if(pw.notas)m+="*Nota:* "+pw.notas+nl;
+ m+=nl+"Te avisamos cuando esté listo. ¡Gracias!";
+ return m;
+}
 async function aceptarPedidoWeb(id){
  const pw=db.pedidosWeb.find(x=>x.id===id);
  if(!pw||pw.estado!=="pendiente")return;
@@ -410,7 +424,7 @@ async function aceptarPedidoWeb(id){
  if(db.cfg.pointsEnabled){const ppp=db.cfgPuntos.puntoPorPeso||1;c.puntos=(c.puntos||0)+Math.floor(subtotal*ppp)}
  db.ordenes.push({id:uid(),nro:"WEB-"+Date.now().toString().slice(-6),fecha:today(),clienteId:c.id,clienteNombre:c.nombre,clienteTel:c.tel||"",clienteDir:pw.cliente_dir||c.dir||"",items,platoNombre:items.map(i=>i.platoNombre+(items.length>1?" x"+i.cantidad:"")).join(", "),precio:totalCant?subtotal/totalCant:0,costo:totalCant?totalCosto/totalCant:0,cantidad:totalCant,subtotal,descPct:0,descMonto:0,totalPrecio:subtotal,totalCosto,ts:Date.now(),notas,entrega:pw.entrega==="delivery"?"mensajero":"retiro",estado:"pendiente",webId:pw.id});
  pw.estado="aceptado";save();render();
- waCliente(pw.cliente_tel,"Hola "+(pw.cliente_nombre||"")+"! Recibimos tu pedido en "+((db.cfg.brand&&db.cfg.brand.nombre)||"la rotisería")+". Total: "+money(subtotal)+". "+(pw.entrega==="delivery"?"Te lo llevamos a domicilio.":"Lo retirás en el local.")+" Te avisamos cuando esté listo. ¡Gracias!");
+ waCliente(pw.cliente_tel, pedidoMsg(pw, items, subtotal));
 }
 async function rechazarPedidoWeb(id){
  const pw=db.pedidosWeb.find(x=>x.id===id);
