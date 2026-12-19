@@ -1438,6 +1438,8 @@ function renderDat(){
   const licInfo=PUB?`<div class="row" style="margin-top:6px"><span class="mu">${left()>=0?"Activa hasta":"Venció el"}</span><b>${fd(validUntil())}</b></div><div class="row" style="margin-top:6px"><span class="mu">Días restantes</span><b class="${left()<=5?"red":"grn"}">${Math.max(0,left())}</b></div><button class="b s" style="margin-top:10px" onclick="renewForm()">Ingresar clave de renovación</button>`:"<div class='mu' style='margin-top:6px'>Modo sin control de suscripción (desarrollo)</div>";
   const lastBack=db.cfg?.lastBackup?fd(db.cfg.lastBackup):"Ninguna todavía";
   let html=`<h1>💾 Datos</h1>`;
+ if(db._cfgSub==="web")db._cfgSub="lic";
+ html+=`<h2>🌐 Pedidos web</h2>`+webCard();
   html+=`<h2>Licencia</h2><div class="c"><div class="row"><span class="mu">Código de cliente</span><b style="font-size:18px;letter-spacing:3px">${lic.id}</b></div>${licInfo}<p class="mu" style="margin-top:8px;margin-bottom:0">Los primeros ${TRIAL} días son de prueba gratis.</p></div>`;
   html+=`<h2>Bloqueo de la app</h2><div class="c row"><div><b>Bloqueo por huella/PIN del celular</b><div class="mu">Pide desbloqueo al abrir la app. Predeterminado: desactivado.</div></div><button class="b s w" onclick="db.cfg.lockEnabled=!db.cfg.lockEnabled;if(!db.cfg.lockEnabled)sessionStorage.setItem('rotism_unlocked','1');save();render()">${db.cfg.lockEnabled?"Desactivar":"Activar"}</button></div>`;
 html+=`<h2>Sistema de puntos</h2><div class="c row"><div><b>Activar sistema de puntos por compras</b><div class="mu">Suma puntos por compras y permite canjear premios. Predeterminado: desactivado.</div></div><button class="b s w" onclick="db.cfg.pointsEnabled=!db.cfg.pointsEnabled;save();render()">${db.cfg.pointsEnabled?"Desactivar":"Activar"}</button></div>`;
@@ -1465,17 +1467,13 @@ html+=`<h2>Copia de seguridad</h2>`;
   // sub-tabs for pts and emp inside config
   const cfgSub=db._cfgSub||"lic";
   html+=`<div style="display:flex;gap:6px;margin-bottom:14px;overflow-x:auto;scrollbar-width:none">`;
-  [["lic","🔐 Licencia"],["bak","💾 Backup"],["pla","⭐ Puntos"],["equ","👨‍🍳 Equipo"],["bra","🎨 Apariencia"],["web","🌐 Pedidos web"],["imp","📋 Contactos"]].forEach(([k,l])=>{
+  [["lic","🔐 Licencia"],["bak","💾 Backup"],["pla","⭐ Puntos"],["equ","👨‍🍳 Equipo"],["bra","🎨 Apariencia"],["imp","📋 Contactos"]].forEach(([k,l])=>{
     html+=`<button onclick="db._cfgSub='${k}';renderDat()" style="white-space:nowrap;padding:7px 13px;border-radius:20px;font-size:12px;font-weight:700;border:1px solid var(--bd);background:${cfgSub===k?"var(--ac)":"var(--card)"};color:${cfgSub===k?"#fff":"var(--mu)"};cursor:pointer;flex-shrink:0">${l}</button>`;
   });
   html+=`</div>`;
 
   if(cfgSub==="pla"){
     html+=renderPtsInline();
-    $("#app").innerHTML=html;return;
-  }
-  if(cfgSub==="web"){
-    html+=webCard();
     $("#app").innerHTML=html;return;
   }
   if(cfgSub==="equ"){
