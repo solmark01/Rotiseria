@@ -144,6 +144,7 @@ const AGENDA=[{"nombre": "Cristina Rodriguez", "tel": "05493442489960"}, {"nombr
 
 /* ── STATE ─────────────────────────────────────────────── */
 let tab="ord",orFiltro="todos",descTipo="pct",entrega="mensajero",formaPago="efectivo",filtroEtiq="",openG=null;
+let rapido=false,rCart={},rCli="",rEntrega="retiro",rPago="efectivo";
 let selYear=new Date().getFullYear(),selMonth=new Date().getMonth(),infPeriodo="dia";
 let busqCli="",soloDeudores=false,busqPla="",platoRowCount=0;
 let compId=null,canjeCliId=null;
@@ -443,7 +444,58 @@ function pedidosWebBanner(){
  return `<div class="c" style="border-color:var(--ac);background:var(--acl)"><b>🌐 ${ls.length} pedido${ls.length>1?"s":""} web por confirmar</b>`+ls.map(p=>`<div style="margin-top:10px;border-top:1px solid var(--bd);padding-top:10px"><div class="row"><b>${esc(p.cliente_nombre)}</b><b class="grn">${money(p.total)}</b></div><div class="mu">${esc(p.cliente_tel)} · ${p.entrega==="delivery"?"Envío":"Retira"}${p.cliente_dir?" · "+esc(p.cliente_dir):""} · ${p.forma_pago==="transferencia"?"Transferencia":"Efectivo"}</div><div class="mu">${(p.items||[]).map(i=>esc(i.nombre)+" x"+i.cantidad).join(" · ")}</div>${p.notas?`<div class="mu">💬 ${esc(p.notas)}</div>`:""}<div class="row" style="margin-top:8px"><button class="b w g" onclick="aceptarPedidoWeb('${p.id}')">✅ Aceptar</button><button class="b w s" onclick="rechazarPedidoWeb('${p.id}')">Rechazar</button></div></div>`).join("")+`</div>`;
 }
 
+/* ── PEDIDO RÁPIDO ────────────────────────────────────── */
+function abrirRapido(){rapido=true;rCart={};rCli="";rEntrega="retiro";rPago="efectivo";render()}
+function cerrarRapido(){rapido=false;render()}
+function consFinal(){
+ let c=db.clientes.find(x=>x.nombre==="Consumidor final");
+ if(!c){c={id:uid(),nombre:"Consumidor final",tel:"",dir:"",puntos:0};db.clientes.push(c);save()}
+ return c;
+}
+function clientesRecientes(n=8){
+ const ids=[...new Set([...db.ordenes].sort((a,b)=>(b.ts||0)-(a.ts||0)).map(o=>o.clienteId))].slice(0,n);
+ return ids.map(id=>db.clientes.find(c=>c.id===id)).filter(c=>c&&c.nombre!=="Consumidor final");
+}
+function rTotal(){return Object.keys(rCart).reduce((s,id)=>{const p=db.platos.find(x=>x.id===id);return p?s+((p.porPeso?(p.precioKg||p.precio):p.precio)*rCart[id]):s},0)}
+function rAdd(pid,delta=1){
+ const p=db.platos.find(x=>x.id===pid);if(!p)return;
+ const paso=p.porPeso?0.5:1;
+ const c=(rCart[pid]||0)+delta*paso;
+ if(c<=0)delete rCart[pid];else rCart[pid]=p.porPeso?Math.round(c*100)/100:c;
+ render();
+}
+function renderRapido(){
+ const cli=rCli?db.clientes.find(c=>c.id===rCli):null;
+ const chips=[{id:"",n:"Consumidor final"},...clientesRecientes().map(c=>({id:c.id,n:c.nombre}))];
+ let html=`<button class="bk" onclick="cerrarRapido()">‹ Órdenes</button><h1>⚡ Pedido rápido</h1>`;
+ html+=`<h2>Cliente</h2><div style="display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;margin-bottom:6px">${chips.map(c=>`<button style="white-space:nowrap;padding:9px 14px;border-radius:20px;font-size:13px;font-weight:700;border:1px solid ${rCli===c.id?"var(--ac)":"var(--bd)"};background:${rCli===c.id?"var(--ac)":"var(--card)"};color:${rCli===c.id?"#fff":"var(--mu)"};cursor:pointer;flex-shrink:0" onclick="rCli='${c.id}';render()">${esc(c.n)}</button>`).join("")}<button style="white-space:nowrap;padding:9px 14px;border-radius:20px;font-size:13px;font-weight:700;border:1px dashed var(--bd);background:transparent;color:var(--ac);cursor:pointer;flex-shrink:0" onclick="newCliForm()">+ Cliente</button></div>`;
+ html+=`<h2>Platos · tocá para agregar</h2><div class="grid2">${db.platos.map(p=>{const en=rCart[p.id];return `<button class="b ${en?"":"s"}" style="padding:16px 10px;text-align:left;line-height:1.25" onclick="rAdd('${p.id}')"><b style="display:block;font-size:15px">${esc(p.nombre)}</b><span style="font-weight:400;font-size:13px">${money(p.porPeso?(p.precioKg||p.precio):p.precio)}${p.porPeso?" / kg":""}${en?" · "+en+(p.porPeso?" kg":""):""}</span></button>`}).join("")||'<p class="mu">Cargá platos primero.</p>'}</div>`;
+ html+=`<h2>Entrega</h2><div class="seg"><button class="${rEntrega==="retiro"?"on":""}" onclick="rEntrega='retiro';render()">Pasa a retirar</button><button class="${rEntrega==="mensajero"?"on":""}" onclick="rEntrega='mensajero';render()">Mensajero</button></div>`;
+ html+=`<h2>Pago</h2><div class="seg"><button class="${rPago==="efectivo"?"on":""}" onclick="rPago='efectivo';render()">Efectivo</button><button class="${rPago==="transferencia"?"on":""}" onclick="rPago='transferencia';render()">Transferencia</button></div>`;
+ const ks=Object.keys(rCart);
+ if(ks.length){
+  html+=`<h2>Pedido de ${esc(cli?cli.nombre:"Consumidor final")}</h2><div class="c">${ks.map(id=>{const p=db.platos.find(x=>x.id===id);return `<div class="row" style="padding:6px 0;border-bottom:1px solid var(--bd)"><div>${esc(p.nombre)}<div class="mu">${p.porPeso?rCart[id]+" kg × "+money(p.precioKg||p.precio)+"/kg":"× "+rCart[id]+" · "+money(p.precio)}</div></div><div style="display:flex;gap:6px"><button class="b s w" onclick="rAdd('${id}',-1)">−</button><button class="b s w" onclick="rAdd('${id}',1)">+</button></div></div>`}).join("")}<div class="row" style="margin-top:8px"><b>Total</b><b class="grn" style="font-size:18px">${money(rTotal())}</b></div></div>`;
+ }
+ html+=`<button class="b g" style="margin-top:6px" onclick="guardarRapido()">Guardar pedido${ks.length?" · "+money(rTotal()):""}</button>`;
+ $("#app").innerHTML=html;
+ hideFab();
+}
+function guardarRapido(){
+ const ks=Object.keys(rCart);
+ if(!ks.length){toast("Elegí al menos un plato");return}
+ const c=rCli?db.clientes.find(x=>x.id===rCli):consFinal();
+ if(!c){toast("Cliente no encontrado");return}
+ const items=ks.map(id=>{const p=db.platos.find(x=>x.id===id);const precio=p.porPeso?(p.precioKg||p.precio):p.precio;const costo=p.porPeso?(p.costoKg||p.costo||0):(p.costo||0);return {platoId:p.id,platoNombre:p.nombre,precio,costo,cantidad:rCart[id],porPeso:!!p.porPeso,pesoKg:p.porPeso?rCart[id]:undefined}});
+ const subtotal=items.reduce((s,i)=>s+i.precio*i.cantidad,0);
+ const totalCosto=items.reduce((s,i)=>s+i.costo*i.cantidad,0);
+ const totalCant=items.reduce((s,i)=>s+i.cantidad,0);
+ if(db.cfg.pointsEnabled){const ppp=db.cfgPuntos.puntoPorPeso||1;c.puntos=(c.puntos||0)+Math.floor(subtotal*ppp)}
+ db.ordenes.push({id:uid(),nro:"VD-"+Date.now().toString().slice(-6),fecha:today(),clienteId:c.id,clienteNombre:c.nombre,clienteTel:c.tel||"",clienteDir:c.dir||"",items,platoNombre:items.map(i=>i.platoNombre+(items.length>1?" x"+i.cantidad:"")).join(", "),precio:totalCant?subtotal/totalCant:0,costo:totalCant?totalCosto/totalCant:0,cantidad:totalCant,subtotal,descPct:0,descMonto:0,totalPrecio:subtotal,totalCosto,ts:Date.now(),notas:"Pago: "+rPago,entrega:rEntrega,estado:"pendiente"});
+ rCart={};save();render();toast("Pedido guardado · "+money(subtotal));
+}
+
 function renderOrd(){
+ if(rapido)return renderRapido();
   const hoy=db.ordenes.filter(o=>o.fecha===today()).sort((a,b)=>b.ts-a.ts);
   const np=hoy.filter(o=>o.estado==="pendiente").length;
   const nl=hoy.filter(o=>o.estado==="listo").length;
@@ -453,6 +505,7 @@ function renderOrd(){
   let html=`<div class="row" style="margin-bottom:4px"><h1 style="margin:0;display:flex;align-items:center">${logoEl}${esc(brand.nombre)}</h1><span class="mu">${new Date().toLocaleDateString("es-AR",{weekday:"short",day:"numeric",month:"short"})}</span></div>`;
   html+=banner0();
   html+=pedidosWebBanner();
+  html+=`<button class="b" style="margin-bottom:8px" onclick="abrirRapido()">⚡ Pedido rápido</button>`;
   html+=`<button class="b s" style="margin-bottom:10px" onclick="abrirPDFDia()">📋 Orden del día para el chef</button>`;
   html+=`<div style="display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;margin-bottom:10px;scrollbar-width:none">`;
   [["todos","Todos ("+hoy.length+")"],["pendiente","⏳ Pendientes ("+np+")"],["listo","✅ Listos ("+nl+")"],["cancelado","❌ Cancelados ("+nc+")"]].forEach(([f,l])=>{
