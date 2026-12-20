@@ -1707,7 +1707,7 @@ render();
 if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
 window.addEventListener("online",()=>{if(webOn())traerPedidos(true)});
 setTimeout(()=>{if(webOn())traerPedidos(true)},2500);
-setInterval(()=>{if(webOn()&&navigator.onLine&&document.visibilityState==="visible")traerPedidos(true)},60000);
+setInterval(()=>{if(webOn()&&navigator.onLine&&document.visibilityState==="visible")traerPedidos(true)},20000);
 document.addEventListener("visibilitychange",()=>{if(!document.hidden&&webOn()&&navigator.onLine)traerPedidos(true)});
 </script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" integrity="sha384-JcnsjUPPylna1s1fvi1u12X5qjY5OL56iySh75FdtrwhO/SWXgMjoVqcKyIIWOLk" crossorigin="anonymous"></script>
