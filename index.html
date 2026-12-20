@@ -479,7 +479,7 @@ function renderRapido(){
  const cli=rCli?db.clientes.find(c=>c.id===rCli):null;
  let html=`<button class="bk" onclick="cerrarRapido()">‹ Órdenes</button><h1>⚡ Pedido rápido</h1>`;
  html+=`<h2>Cliente</h2><div class="c row" style="margin-bottom:10px"><div><b>${esc(cli?cli.nombre:"Consumidor final")}</b><div class="mu">${cli?esc(cli.tel||"Cliente registrado"):"Sin cliente registrado"}</div></div><div style="display:flex;gap:6px">${cli?`<button class="b s w" onclick="rCli='';render()">✕</button>`:""}<button class="b s w" onclick="buscarClienteRapido()">Buscar</button></div></div>`;
- html+=`<h2>Platos · tocá para agregar</h2><div class="grid2">${db.platos.map(p=>{const en=rCart[p.id];return `<button class="b ${en?"":"s"}" style="padding:16px 10px;text-align:left;line-height:1.25" onclick="rAdd('${p.id}')"><b style="display:block;font-size:15px">${esc(p.nombre)}</b><span style="font-weight:400;font-size:13px">${money(p.porPeso?(p.precioKg||p.precio):p.precio)}${p.porPeso?" / kg":""}${en?" · "+en+(p.porPeso?" kg":""):""}</span></button>`}).join("")||'<p class="mu">Cargá platos primero.</p>'}</div>`;
+ html+=`<h2>Platos · tocá para agregar</h2><div class="grid2">${[...db.platos].sort((a,b)=>a.nombre.localeCompare(b.nombre)).map(p=>{const en=rCart[p.id];return `<button class="b ${en?"":"s"}" style="padding:16px 10px;text-align:left;line-height:1.25" onclick="rAdd('${p.id}')"><b style="display:block;font-size:15px">${esc(p.nombre)}</b><span style="font-weight:400;font-size:13px">${money(p.porPeso?(p.precioKg||p.precio):p.precio)}${p.porPeso?" / kg":""}${en?" · "+en+(p.porPeso?" kg":""):""}</span></button>`}).join("")||'<p class="mu">Cargá platos primero.</p>'}</div>`;
  html+=`<h2>Entrega</h2><div class="seg"><button class="${rEntrega==="retiro"?"on":""}" onclick="rEntrega='retiro';render()">Pasa a retirar</button><button class="${rEntrega==="mensajero"?"on":""}" onclick="rEntrega='mensajero';render()">Mensajero</button></div>`;
  html+=`<h2>Pago</h2><div class="seg"><button class="${rPago==="efectivo"?"on":""}" onclick="rPago='efectivo';render()">Efectivo</button><button class="${rPago==="transferencia"?"on":""}" onclick="rPago='transferencia';render()">Transferencia</button></div>`;
  const ks=Object.keys(rCart);
@@ -507,7 +507,8 @@ function guardarRapido(){
 
 function renderOrd(){
  if(rapido)return renderRapido();
-  const hoy=db.ordenes.filter(o=>o.fecha===today()).sort((a,b)=>b.ts-a.ts);
+  // Hoy + los pendientes de días anteriores (no desaparecen al cambiar el día).
+  const hoy=db.ordenes.filter(o=>o.fecha===today()||o.estado==="pendiente").sort((a,b)=>b.ts-a.ts);
   const np=hoy.filter(o=>o.estado==="pendiente").length;
   const nl=hoy.filter(o=>o.estado==="listo").length;
   const nc=hoy.filter(o=>o.estado==="cancelado").length;
@@ -925,12 +926,13 @@ function guardarPago(){
 /* ──────────────────────────────────────────────────────── *
  *  PLATOS
  * ──────────────────────────────────────────────────────── */
-function renderPla(){
-  hideFab();
-  const lista=db.platos.filter(p=>{if(!busqPla)return true;const q=nz(busqPla);return nz(p.nombre).includes(q)||(p.desc&&nz(p.desc).includes(q));}).slice().sort((a,b)=>a.nombre.localeCompare(b.nombre));
-  let html=`<h1>🥘 Platos</h1>`;
-  html+=`<div style="display:flex;gap:8px;margin-bottom:10px"><input style="margin:0;flex:1" placeholder="Buscar plato..." value="${esc(busqPla)}" oninput="busqPla=this.value;renderPla()" onkeydown="if(event.key==='Enter')renderPla()"></div>`;
-  html+=`<div class="mu" style="margin-bottom:8px">${db.platos.length} platos${busqPla?" · "+lista.length+" resultados":""} · Doble clic para agregar</div>`;
+function plaFiltrados(){
+  const q=busqPla?nz(busqPla):"";
+  return db.platos.filter(p=>!q||nz(p.nombre).includes(q)||(p.desc&&nz(p.desc).includes(q))).slice().sort((a,b)=>a.nombre.localeCompare(b.nombre));
+}
+function plaListaHTML(){
+  const lista=plaFiltrados();
+  let html=`<div class="mu" style="margin-bottom:8px">${db.platos.length} platos${busqPla?" · "+lista.length+" resultados":""} · Doble clic para agregar</div>`;
   if(!lista.length)html+=`<div class="c" style="text-align:center;color:var(--mu);padding:24px 0">${busqPla?'Sin resultados para "'+esc(busqPla)+'"':"Sin platos. Doble clic en Platos o aquí para agregar."}</div>`;
   else lista.forEach(p=>{
     if(p.porPeso){
@@ -943,8 +945,16 @@ function renderPla(){
       html+=`<div class="c"><div class="row" style="margin-bottom:4px"><div style="flex:1"><div style="font-size:15px;font-weight:700">${esc(p.nombre)}</div>${p.desc?`<div class="mu">${esc(p.desc)}</div>`:""}</div></div><div style="display:flex;gap:10px;font-size:13px;margin:6px 0"><span class="mu">Costo <b>${money(p.costo||0)}</b></span><span style="color:var(--gr);font-weight:700">Venta ${money(p.precio)}</span><span class="mu">Margen <b>${m}</b></span></div><div style="display:flex;gap:5px"><button class="b w s" onclick="editPla('${p.id}')">Editar</button><button class="b w" style="background:#fce;color:var(--rd);border:0" onclick="delPla('${p.id}')">Eliminar</button></div></div>`;
     }
   });
+  return html;
+}
+function renderPla(){
+  hideFab();
+  let html=`<h1>🥘 Platos</h1>`;
+  html+=`<div style="display:flex;gap:8px;margin-bottom:10px"><input id="busqPlaInp" style="margin:0;flex:1" placeholder="Buscar plato..." value="${esc(busqPla)}" oninput="busqPla=this.value;plaListaActualizar()"></div>`;
+  html+=`<div id="plaLista">${plaListaHTML()}</div>`;
   $("#app").innerHTML=html;
 }
+function plaListaActualizar(){const el=document.getElementById("plaLista");if(el)el.innerHTML=plaListaHTML()}
 function newPlaForm(id){
   const p=id?db.platos.find(p=>p.id===id):null;
   sh(`<div class="hdl"></div><div class="row"><b>${p?"Editar Plato":"Nuevo Plato"}</b><button class="bk" onclick="this.closest('.sh').remove()">Cerrar</button></div>
