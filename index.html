@@ -452,10 +452,21 @@ function consFinal(){
  if(!c){c={id:uid(),nombre:"Consumidor final",tel:"",dir:"",puntos:0};db.clientes.push(c);save()}
  return c;
 }
-function clientesRecientes(n=8){
- const ids=[...new Set([...db.ordenes].sort((a,b)=>(b.ts||0)-(a.ts||0)).map(o=>o.clienteId))].slice(0,n);
- return ids.map(id=>db.clientes.find(c=>c.id===id)).filter(c=>c&&c.nombre!=="Consumidor final");
+function buscarClienteRapido(){
+ const h=sh(`<div class="hdl"></div><div class="row"><b>Buscar cliente</b><button class="bk" id="bcx">Cerrar</button></div>
+ <input id="bcq" placeholder="Nombre o teléfono..." autocomplete="off" oninput="filtrarCliRapido()">
+ <div id="bclista" style="max-height:50vh;overflow-y:auto"></div>`);
+ h.querySelector("#bcx").onclick=()=>h.remove();
+ filtrarCliRapido();
+ setTimeout(()=>{const i=document.getElementById("bcq");if(i)i.focus()},50);
 }
+function filtrarCliRapido(){
+ const q=nz(document.getElementById("bcq")?.value||"");
+ const cont=document.getElementById("bclista");if(!cont)return;
+ const res=db.clientes.filter(c=>c.nombre!=="Consumidor final"&&(!q||nz(c.nombre).includes(q)||nz(c.tel||"").includes(q))).slice(0,40);
+ cont.innerHTML=res.map(c=>`<div onclick="elegirCliRapido('${c.id}')" style="padding:12px;border-bottom:1px solid var(--bd);cursor:pointer"><b>${esc(c.nombre)}</b><div class="mu">${esc(c.tel||"")}</div></div>`).join("")||'<div class="mu" style="padding:12px">Sin resultados</div>';
+}
+function elegirCliRapido(id){rCli=id;closeSh();render()}
 function rTotal(){return Object.keys(rCart).reduce((s,id)=>{const p=db.platos.find(x=>x.id===id);return p?s+((p.porPeso?(p.precioKg||p.precio):p.precio)*rCart[id]):s},0)}
 function rAdd(pid,delta=1){
  const p=db.platos.find(x=>x.id===pid);if(!p)return;
@@ -466,9 +477,8 @@ function rAdd(pid,delta=1){
 }
 function renderRapido(){
  const cli=rCli?db.clientes.find(c=>c.id===rCli):null;
- const chips=[{id:"",n:"Consumidor final"},...clientesRecientes().map(c=>({id:c.id,n:c.nombre}))];
  let html=`<button class="bk" onclick="cerrarRapido()">‹ Órdenes</button><h1>⚡ Pedido rápido</h1>`;
- html+=`<h2>Cliente</h2><div style="display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;margin-bottom:6px">${chips.map(c=>`<button style="white-space:nowrap;padding:9px 14px;border-radius:20px;font-size:13px;font-weight:700;border:1px solid ${rCli===c.id?"var(--ac)":"var(--bd)"};background:${rCli===c.id?"var(--ac)":"var(--card)"};color:${rCli===c.id?"#fff":"var(--mu)"};cursor:pointer;flex-shrink:0" onclick="rCli='${c.id}';render()">${esc(c.n)}</button>`).join("")}<button style="white-space:nowrap;padding:9px 14px;border-radius:20px;font-size:13px;font-weight:700;border:1px dashed var(--bd);background:transparent;color:var(--ac);cursor:pointer;flex-shrink:0" onclick="newCliForm()">+ Cliente</button></div>`;
+ html+=`<h2>Cliente</h2><div class="c row" style="margin-bottom:10px"><div><b>${esc(cli?cli.nombre:"Consumidor final")}</b><div class="mu">${cli?esc(cli.tel||"Cliente registrado"):"Sin cliente registrado"}</div></div><div style="display:flex;gap:6px">${cli?`<button class="b s w" onclick="rCli='';render()">✕</button>`:""}<button class="b s w" onclick="buscarClienteRapido()">Buscar</button></div></div>`;
  html+=`<h2>Platos · tocá para agregar</h2><div class="grid2">${db.platos.map(p=>{const en=rCart[p.id];return `<button class="b ${en?"":"s"}" style="padding:16px 10px;text-align:left;line-height:1.25" onclick="rAdd('${p.id}')"><b style="display:block;font-size:15px">${esc(p.nombre)}</b><span style="font-weight:400;font-size:13px">${money(p.porPeso?(p.precioKg||p.precio):p.precio)}${p.porPeso?" / kg":""}${en?" · "+en+(p.porPeso?" kg":""):""}</span></button>`}).join("")||'<p class="mu">Cargá platos primero.</p>'}</div>`;
  html+=`<h2>Entrega</h2><div class="seg"><button class="${rEntrega==="retiro"?"on":""}" onclick="rEntrega='retiro';render()">Pasa a retirar</button><button class="${rEntrega==="mensajero"?"on":""}" onclick="rEntrega='mensajero';render()">Mensajero</button></div>`;
  html+=`<h2>Pago</h2><div class="seg"><button class="${rPago==="efectivo"?"on":""}" onclick="rPago='efectivo';render()">Efectivo</button><button class="${rPago==="transferencia"?"on":""}" onclick="rPago='transferencia';render()">Transferencia</button></div>`;
