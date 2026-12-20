@@ -490,7 +490,8 @@ function guardarRapido(){
  const totalCosto=items.reduce((s,i)=>s+i.costo*i.cantidad,0);
  const totalCant=items.reduce((s,i)=>s+i.cantidad,0);
  if(db.cfg.pointsEnabled){const ppp=db.cfgPuntos.puntoPorPeso||1;c.puntos=(c.puntos||0)+Math.floor(subtotal*ppp)}
- db.ordenes.push({id:uid(),nro:"VD-"+Date.now().toString().slice(-6),fecha:today(),clienteId:c.id,clienteNombre:c.nombre,clienteTel:c.tel||"",clienteDir:c.dir||"",items,platoNombre:items.map(i=>i.platoNombre+(items.length>1?" x"+i.cantidad:"")).join(", "),precio:totalCant?subtotal/totalCant:0,costo:totalCant?totalCosto/totalCant:0,cantidad:totalCant,subtotal,descPct:0,descMonto:0,totalPrecio:subtotal,totalCosto,ts:Date.now(),notas:"Pago: "+rPago,entrega:rEntrega,estado:"pendiente"});
+ db.pagos.push({id:uid(),clienteId:c.id,monto:subtotal,forma:rPago,nota:"Pedido rápido",fecha:today(),ts:Date.now()});
+ db.ordenes.push({id:uid(),nro:"VD-"+Date.now().toString().slice(-6),fecha:today(),clienteId:c.id,clienteNombre:c.nombre,clienteTel:c.tel||"",clienteDir:c.dir||"",items,platoNombre:items.map(i=>i.platoNombre+(items.length>1?" x"+i.cantidad:"")).join(", "),precio:totalCant?subtotal/totalCant:0,costo:totalCant?totalCosto/totalCant:0,cantidad:totalCant,subtotal,descPct:0,descMonto:0,totalPrecio:subtotal,totalCosto,ts:Date.now(),notas:"Pago: "+rPago,entrega:rEntrega,estado:"listo",pagado:true});
  rCart={};save();render();toast("Pedido guardado · "+money(subtotal));
 }
 
@@ -527,7 +528,7 @@ function cardOrd(o){
   const tot=o.totalPrecio||o.precio*o.cantidad||0;
   const debeCli=db.ordenes.filter(x=>x.clienteId===o.clienteId&&x.estado!=="cancelado").reduce((s,x)=>s+(x.totalPrecio||0),0);
   const haberCli=db.pagos.filter(p=>p.clienteId===o.clienteId).reduce((s,p)=>s+p.monto,0);
-  const pagoOk=haberCli>=debeCli && debeCli>0;
+  const pagoOk=o.pagado||(haberCli>=debeCli && debeCli>0);
   const pagoChip=pagoOk?`<span class="chip ch-gr">✅ Pago recibido</span>`:`<span class="chip ch-rd">⏳ Pendiente de pago</span>`;
   let h=`<div class="c"><div class="row" style="margin-bottom:6px"><div><div style="font-size:10px;color:var(--mu);font-weight:700">${esc(o.nro||"")}${o.fecha!==today()?" · "+fd(o.fecha):""}</div><div style="font-size:15px;font-weight:700">${esc(o.clienteNombre)}</div></div><div style="display:flex;flex-direction:column;gap:4px;align-items:flex-end"><span class="chip ${bc}">${bl}</span>${pagoChip}</div></div>`;
   h+=`<div style="display:flex;flex-wrap:wrap;gap:4px;margin-bottom:6px">`;
